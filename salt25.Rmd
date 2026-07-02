@@ -1,0 +1,233 @@
+---
+title: "Algal community comp"
+author: "Dave Costello"
+date: "2026-06-02"
+output: html_document
+---
+
+## Summary
+
+Community analysis of benthic periphyton and phytoplankton samples collected from Hintz Lab salt and grazer experiment completed in summer 2025. Sample processing and analysis done by KSU undergrad Rafaella Souza.
+
+```{r setup,include=F}
+library(vegan)
+library(dplyr)
+```
+
+# Results {.tabset}
+
+## PHYTOPLANKTON
+
+```{r load data,echo=F}
+
+## ---- PHYTOPLANKTON COMMUNITY ---- ##
+
+phyto <- read.csv("Species Data Phytoplankton.csv", stringsAsFactors=TRUE)
+phyto$Treatment <- paste(phyto$Salt_Type,phyto$Concentration) %>% factor()
+
+speciescol <- 4:39 #Columns containing algal species counts
+
+phytoSp <- phyto[,speciescol] #Species matrix only
+```
+
+### Diversity metrics
+
+### Rarefaction curves
+
+```{r calculate phyto diversity,echo=F}
+
+phyto$simpson<-diversity(phytoSp,index="simpson",equalize.groups=T)
+phyto$richness<-specnumber(phytoSp)
+phyto$rare_rich <- rarefy(phytoSp,373) #rarefy to minimum sample size
+phyto$shannon<-diversity(phytoSp,index="shannon",equalize.groups=T)
+phyto$abundance <- rowSums(phytoSp)
+
+rarecurve(phytoSp) #Some of the tubs were not sampled to the asymptote (e.g. row 19)
+
+phyto_noB <- phyto[phyto$Treatment!="Blank 0",] #Exclude blanks
+phyto_noB$Salt_Type <- factor(phyto_noB$Salt_Type,levels=c("Control","Mix","NaCl"))
+```
+
+Rarefaction curves show that most of the communities were sampled to their asymptote. A few sites may have under estimated community richness (still rising curves). Did not exclude any data
+
+### Shannon, Simpson, and richness
+
+```{r,echo=F}
+boxplot(shannon~Treatment,data=phyto,las=2,xlab="",ylab="Shannon diversity")
+phyto_sh <- aov(shannon~Treatment,data=phyto)
+summary(phyto_sh)
+
+boxplot(simpson~Treatment,data=phyto,las=2,xlab="",ylab="Simpson diversity")
+phyto_sim <- aov(simpson~Treatment,data=phyto)
+summary(phyto_sim)
+
+boxplot(rare_rich~Treatment,data=phyto,las=2,xlab="",ylab="Rarefied species richness")
+phyto_rich <- aov(rare_rich~Treatment,data=phyto)
+summary(phyto_rich)
+
+```
+
+Visually, it looks like the control had fewer species and lower diversity than any of the +salt treatment, however the statistics found no differences between treatments. "Blanks" are highly variable in richness and diversity.
+
+
+### Community composition
+
+Used RDA (excluded blanks) to determine if salt type and/or concentration had an influence on the phytoplankton community. RESULTS SUMMARY - the salt treatments did not meaningfully structure the communities.
+
+### Ordination and biplot
+```{r}
+phyto_rda<-rda(decostand(phyto_noB[,speciescol],method='hellinger') #hellenger transformed abundance
+               ~Salt_Type+Concentration,data=phyto_noB)
+
+anova(phyto_rda,by="terms")
+#Variables don't explain a significant amount of variation in community
+
+RsquareAdj(phyto_rda)
+#Near zero adjusted R2
+
+plot(phyto_rda)
+```
+
+### Variance explained by constrained and unconstrained axes
+
+```{r, echo=F}
+const_eig <- phyto_rda$CCA$eig/phyto_rda$tot.chi*100
+unconst_eig <- phyto_rda$CA$eig/phyto_rda$tot.chi*100
+expl_var <- c(const_eig, unconst_eig)
+barplot (expl_var[1:10], col = c(rep ('red', length (const_eig)), rep ('black', length (unconst_eig))),
+         las = 2, ylab = '% variation',ylim=c(0,25))
+
+scores(phyto_rda,display="bp",choices=c(1,2),scaling=2)
+
+
+```
+
+### Species correlations with constrained axis RDA1 (salt type)
+
+```{r echo=F}
+sp_scores <- scores(phyto_rda,display="species",choices=c(1,2),scaling=2) %>% data.frame()
+sp_scores[order(sp_scores$RDA1),]
+#Microcystis and Aphanocapsa have strongest loading to RDA1 (salt type) but weak
+
+boxplot(Microcystis/abundance~Salt_Type,data=phyto_noB,ylab="Microcystis relative abundance")
+boxplot(Aphanocapsa/abundance~Salt_Type,data=phyto_noB,ylab="Aphanocapsa relative abundance")
+boxplot(Scenedesmus/abundance~Salt_Type,data=phyto_noB,ylab="Scenedesmus relative abundance")
+```
+  
+Really weak response - only isolated taxa with loading >|0.1|. Three taxa responded to the salt treatments - more Microcystis in the mixed salt treatment and more Aphanocapsa and Scenedesmus in the NaCl treatment.
+
+## PERIPHYTON
+
+
+```{r load peri data,echo=F}
+
+## ---- PERIPHYTON COMMUNITY ---- ##
+
+peri <- read.csv("Species Data Periphyton.csv", stringsAsFactors=TRUE)
+peri$Treatment <- paste(peri$Salt_Type,peri$Concentration) %>% factor()
+
+speciescol <- 4:55 #Columns containing algal species counts
+
+periSp <- peri[,speciescol] #Species matrix only
+```
+
+### Diversity metrics
+
+### Rarefaction curves
+
+```{r calculate peri diversity,echo=F}
+
+peri$simpson<-diversity(periSp,index="simpson",equalize.groups=T)
+peri$richness<-specnumber(periSp)
+peri$rare_rich <- rarefy(periSp,500) #rarefy to minimum sample size
+peri$shannon<-diversity(periSp,index="shannon",equalize.groups=T)
+peri$abundance <- rowSums(periSp)
+
+rarecurve(periSp) #Looks like all have reached asymptote
+
+peri_noB <- peri[peri$Treatment!="Blank 0",] #Exclude blanks
+peri_noB$Salt_Type <- factor(peri_noB$Salt_Type,levels=c("Control","Mix","NaCl"))
+```
+
+Rarefaction curves show more individuals sampled for periphyton than phytoplankton. All seem to have reached their asymptote indicating adequate sampling effort.
+
+### Shannon, Simpson, and richness
+
+```{r,echo=F}
+boxplot(shannon~Treatment,data=peri,las=2,xlab="",ylab="Shannon diversity")
+peri_sh <- aov(shannon~Treatment,data=peri)
+summary(peri_sh)
+
+boxplot(simpson~Treatment,data=peri,las=2,xlab="",ylab="Simpson diversity")
+peri_sim <- aov(simpson~Treatment,data=peri)
+summary(peri_sim)
+
+boxplot(rare_rich~Treatment,data=peri,las=2,xlab="",ylab="Rarefied species richness")
+peri_rich <- aov(rare_rich~Treatment,data=peri)
+summary(peri_rich)
+
+```
+
+No differences in bulk diversity measures.
+
+
+### Community composition
+
+Used RDA (excluded blanks) to determine if salt type and/or concentration had an influence on the periphyton community. RESULTS SUMMARY - the salt treatments did not meaningfully structure the communities.
+
+### Ordination and biplot
+```{r}
+peri_rda<-rda(decostand(peri_noB[,speciescol],method='hellinger') #hellenger transformed abundance
+               ~Salt_Type+Concentration,data=peri_noB)
+
+anova(peri_rda,by="terms")
+#Variables don't explain a significant amount of variation in community
+
+RsquareAdj(peri_rda)
+#Near zero adjusted R2
+
+plot(peri_rda)
+```
+
+### Variance explained by constrained and unconstrained axes
+
+```{r, echo=F}
+const_eig <- peri_rda$CCA$eig/peri_rda$tot.chi*100
+unconst_eig <- peri_rda$CA$eig/peri_rda$tot.chi*100
+expl_var <- c(const_eig, unconst_eig)
+barplot (expl_var[1:10], col = c(rep ('red', length (const_eig)), rep ('black', length (unconst_eig))),
+         las = 2, ylab = '% variation',ylim=c(0,25))
+
+scores(peri_rda,display="bp",choices=c(1,2),scaling=2)
+
+
+```
+
+### Species correlations with constrained axis RDA1 (concentration)
+
+```{r echo=F}
+sp_scores <- scores(peri_rda,display="species",choices=c(1,2),scaling=2) %>% data.frame()
+sp_scores[order(sp_scores$RDA1),]
+
+boxplot(Scenedesmus/abundance~Concentration,data=peri_noB,ylab="Scenedesmus relative abundance")
+boxplot(Synechococcus/abundance~Concentration,data=peri_noB,ylab="Synechococcus relative abundance")
+boxplot(Microcystis/abundance~Concentration,data=peri_noB,ylab="Microcystis relative abundance")
+boxplot(Merismopedia/abundance~Concentration,data=peri_noB,ylab="Merismopedia relative abundance")
+boxplot(Pseudanabaena/abundance~Concentration,data=peri_noB,ylab="Pseudanabaena relative abundance")
+```
+  
+Really weak response - only isolated taxa with loading >|0.1|. Five taxa responded to the salt concentrations - more Microcystis, Merismopedia, and Pseudoanabaea at higher concentration. Less Scenedesmus and Synechococcus at high salt concentration.
+
+### Species correlations with constrained axis RDA2 (salt type)
+
+```{r echo=F}
+sp_scores[order(sp_scores$RDA2),]
+
+boxplot(Kirchneriella/abundance~Salt_Type,data=peri_noB,ylab="Kirchneriella relative abundance")
+boxplot(Raphidiopsis/abundance~Salt_Type,data=peri_noB,ylab="Raphidiopsis relative abundance")
+boxplot(Microcystis/abundance~Salt_Type,data=peri_noB,ylab="Microcystis relative abundance")
+
+```
+  
+Really weak response - isolated taxa had loadings ~ |0.08|. Higher Microcystis and lower Kirchneriella and Raphidiopsis in NaCl treatments.
+
